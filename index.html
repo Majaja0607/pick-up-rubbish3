@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+    <html lang="zh-TW">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+        <title>SDGs 不塑永續-淨灘</title>
+        <style>
+            /* 基礎設定 */
+            body, html {
+                margin: 0;
+                padding: 0;
+                width: 100%;
+                height: 100%;
+                overflow: hidden; /* 防止滾動 */
+                font-family: 'Microsoft JhengHei', 'PingFang TC', sans-serif;
+                touch-action: manipulation; /* 增強手機點擊體驗 */
+            }
+
+            /* 背景繪製 (天空、海洋、沙灘) */
+            #game-area {
+                position: relative;
+                width: 100vw;
+                height: 100vh;
+                background: linear-gradient(
+                    to bottom, 
+                    #87CEEB 0%, /* 天空 */
+                    #87CEEB 35%, 
+                    #1E90FF 35%, /* 海洋起點 */
+                    #4682B4 55%, /* 海洋終點 */
+                    #F4A460 55%, /* 沙灘起點 */
+                    #DEB887 100%  /* 沙灘終點 */
+                );
+                z-index: 1;
+            }
+
+            /* 簡單的海浪點綴 */
+            .wave {
+                position: absolute;
+                top: 52%;
+                left: 0;
+                width: 100%;
+                height: 3%;
+                background: rgba(255, 255, 255, 0.4);
+                border-radius: 50%;
+                filter: blur(4px);
+                animation: waveMotion 3s infinite alternate ease-in-out;
+                z-index: 2;
+            }
+
+            @keyframes waveMotion {
+                0% { transform: scaleX(1) translateY(0); opacity: 0.3; }
+                100% { transform: scaleX(1.1) translateY(5px); opacity: 0.6; }
+            }
+
+            /* 雲朵動畫與樣式 */
+            .cloud {
+                position: absolute;
+                left: 0;
+                background: #ffffff;
+                border-radius: 100px;
+                z-index: 1;
+                pointer-events: none; /* 避免干擾點擊 */
+                animation: moveClouds linear infinite;
+            }
+
+            .cloud::before, .cloud::after {
+                content: '';
+                position: absolute;
+                background: #ffffff;
+                border-radius: 50%;
+            }
+
+            .cloud::before {
+                width: 50px; height: 50px;
+                top: -20px; left: 15px;
+            }
+
+            .cloud::after {
+                width: 70px; height: 70px;
+                top: -30px; right: 15px;
+            }
+
+            /* 設定三朵不同的雲 */
+            .cloud1 { width: 130px; height: 40px; top: 8%; opacity: 0.8; animation-duration: 40s; animation-delay: -5s; }
+            .cloud2 { width: 100px; height: 30px; top: 18%; opacity: 0.5; animation-duration: 25s; animation-delay: -15s; }
+            .cloud2::before { width: 40px; height: 40px; top: -15px; left: 10px; }
+            .cloud2::after { width: 50px; height: 50px; top: -25px; right: 10px; }
+            .cloud3 { width: 150px; height: 45px; top: 25%; opacity: 0.7; animation-duration: 55s; animation-delay: -35s; }
+            .cloud3::before { width: 60px; height: 60px; top: -25px; left: 20px; }
+            .cloud3::after { width: 80px; height: 80px; top: -40px; right: 20px; }
+
+            @keyframes moveClouds {
+                0% { transform: translateX(-200px); }
+                100% { transform: translateX(110vw); }
+            }
+
+            /* 頁首 UI 佈局 */
+            #header {
+                position: absolute;
+                top: 0;
+                left: 0;
+                width: 100%;
+                padding: 20px 30px;
+                box-sizing: border-box;
+                display: flex;
+                justify-content: space-between;
+                align-items: flex-start;
+                z-index: 10;
+                pointer-events: none; /* 讓點擊穿透到背景，避免擋住 */
+            }
+
+            /* 左上角標題 */
+            #title {
+                font-size: 36px;
+                font-weight: bold;
+                color: #FFFFFF;
+                text-shadow: 2px 2px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000;
+                margin: 0;
+                pointer-events: auto;
+            }
+
+            /* 右上角分數與成績 */
+            #scoreboard {
+                text-align: right;
+                pointer-events: auto;
+                background: rgba(255, 255, 255, 0.85);
+                padding: 15px 20px;
+                border-radius: 12px;
+                box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+                border: 2px solid #4682B4;
+            }
+
+            #scoreboard div {
+                font-size: 24px;
+                font-weight: bold;
+                color: #333;
+                margin-bottom: 8px;
+            }
+
+            #scoreboard div:last-child {
+                margin-bottom: 0;
+                color: #d9534f;
+                font-size: 20px;
+            }
+
+            /* 垃圾物件樣式 */
+            .trash-item {
+                position: absolute;
+                cursor: pointer;
+                user-select: none;
+                display: flex;
+                justify-content: center;
+                align-items: center;
+                transition: transform 0.1s ease, opacity 0.3s ease;
+                filter: drop-shadow(2px 4px 4px rgba(0,0,0,0.4));
+                z-index: 5;
+                -webkit-tap-highlight-color: transparent; /* 移除手機點擊高光 */
+            }
+
+            .trash-item:active {
+                filter: brightness(0.8);
+            }
+
+            .trash-item.clicked {
+                transform: scale(0) rotate(180deg) !important;
+                opacity: 0;
+            }
+
+            /* 浮動加分文字動畫 */
+            .score-float {
+                position: absolute;
+                color: #FFD700;
+                font-weight: bold;
+                font-size: 28px;
+                text-shadow: 2px 2px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000;
+                pointer-events: none;
+                z-index: 20;
+                animation: floatUp 1s ease-out forwards;
+            }
+
+            @keyframes floatUp {
+                0% { transform: translateY(0); opacity: 1; }
+                100% { transform: translateY(-50px); opacity: 0; }
+            }
+
+            /* 任務成功彈跳視窗 */
+            #modal-overlay {
+                display: none;
+                position: fixed;
+                top: 0;
+                left: 0;
+                width: 100vw;
+                height: 100vh;
+                background: rgba(0,0,0,0.7);
+                z-index: 30;
+                justify-content: center;
+                align-items: center;
+                backdrop-filter: blur(5px);
+            }
+
+            #modal-content {
+                background: white;
+                padding: 40px 60px;
+                border-radius: 20px;
+                text-align: center;
+                box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+                animation: popIn 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            }
+
+            @keyframes popIn {
+                0% { transform: scale(0.5); opacity: 0; }
+                100% { transform: scale(1); opacity: 1; }
+            }
+
+            #modal-content h1 {
+                color: #4CAF50;
+                font-size: 42px;
+                margin-top: 0;
+                margin-bottom: 20px;
+            }
+
+            #modal-content p {
+                font-size: 24px;
+                color: #555;
+                margin-bottom: 30px;
+            }
+
+            .btn {
+                background-color: #2196F3;
+                color: white;
+                border: none;
+                padding: 15px 30px;
+                font-size: 22px;
+                font-weight: bold;
+                border-radius: 50px;
+                cursor: pointer;
+                transition: background-color 0.2s, transform 0.2s;
+                box-shadow: 0 4px 6px rgba(0,0,0,0.2);
+            }
+
+            .btn:hover {
+                background-color: #1976D2;
+                transform: scale(1.05);
+            }
+
+            .btn:active {
+                transform: scale(0.95);
+            }
+
+            /* RWD 調整，讓手機版標題跟分數排版更好 */
+            @media (max-width: 768px) {
+                #header {
+                    flex-direction: column;
+                    align-items: center;
+                    padding: 10px;
+                }
+                #title {
+                    font-size: 28px;
+                    margin-bottom: 10px;
+                    text-align: center;
+                }
+                #scoreboard {
+                    text-align: center;
+                    padding: 10px;
+                }
+                #scoreboard div { font-size: 20px; }
+                #scoreboard div:last-child { font-size: 16px; }
+            }
+        </style>
+    </head>
+    <body>
+
+        <!-- 遊戲場景 -->
+        <div id="game-area">
+            <div class="cloud cloud1"></div>
+            <div class="cloud cloud2"></div>
+            <div class="cloud cloud3"></div>
+            <div class="wave"></div>
+            <!-- 垃圾物件將由 JS 動態生成並插入在此處 -->
+        </div>
+
+        <!-- 頁首與分數面板 -->
+        <div id="header">
+            <h1 id="title">SDGs 不塑永續-淨灘</h1>
+            <div id="scoreboard">
+                <div id="score-display">目前分數：0</div>
+                <div id="count-display">剩餘垃圾：50</div>
+            </div>
+        </div>
+
+        <!-- 過關彈跳視窗 -->
+        <div id="modal-overlay">
+            <div id="modal-content">
+                <h1>任務成功！</h1>
+                <p>您為海洋保護盡了一份心力！<br>總共獲得：<span id="final-score" style="color: #FF9800; font-weight: bold;">0</span> 分</p>
+                <button class="btn" onclick="nextLevel()">前往下一關</button>
+            </div>
+        </div>
+
+        <script>
+            // 遊戲狀態變數
+            let score = 0;
+            let remainingTrash = 50;
+            const totalTrash = 50;
+
+            // 定義垃圾種類庫 (圖示, 名稱, 分數, 體積大小 px)
+            // 依垃圾體積大小不同，積分不同
+            const trashTypes = [
+                { icon: '🛍️', name: '塑膠袋', score: 20, size: 65 },  // 體積最大
+                { icon: '🥡', name: '紙類餐盒', score: 15, size: 55 },
+                { icon: '🍾', name: '保特瓶', score: 10, size: 45 },
+                { icon: '🥤', name: '飲料杯', score: 10, size: 45 },
+                { icon: '📦', name: '保麗龍', score: 15, size: 50 },
+                { icon: '🥫', name: '鐵罐', score: 5, size: 35 },     // 體積較小
+                { icon: '🪵', name: '漂流木', score: 5, size: 35 },
+                { icon: '🩴', name: '廢棄拖鞋', score: 5, size: 40 }
+            ];
+
+            const gameArea = document.getElementById('game-area');
+            const scoreDisplay = document.getElementById('score-display');
+            const countDisplay = document.getElementById('count-display');
+            const modal = document.getElementById('modal-overlay');
+            const finalScoreDisplay = document.getElementById('final-score');
+
+            // 初始化遊戲
+            function initGame() {
+                score = 0;
+                remainingTrash = totalTrash;
+                updateUI();
+                
+                // 清空場景
+                const oldTrash = document.querySelectorAll('.trash-item');
+                oldTrash.forEach(el => el.remove());
+                modal.style.display = 'none';
+
+                // 產生 50 個垃圾
+                for (let i = 0; i < totalTrash; i++) {
+                    spawnTrash();
+                }
+            }
+
+            // 生成單個垃圾
+            function spawnTrash() {
+                // 隨機選擇一種垃圾
+                const type = trashTypes[Math.floor(Math.random() * trashTypes.length)];
+                
+                const trashEl = document.createElement('div');
+                trashEl.classList.add('trash-item');
+                trashEl.innerHTML = type.icon;
+                trashEl.style.fontSize = type.size + 'px';
+                trashEl.style.width = type.size + 'px';
+                trashEl.style.height = type.size + 'px';
+
+                // 隨機位置 (沙灘區：網頁下半部，大約 Y 軸 55% ~ 90%)
+                // 為了不超出邊界，X 軸設定為 2% ~ 90%
+                const randomX = Math.random() * 88 + 2; 
+                const randomY = Math.random() * 35 + 55; 
+                
+                trashEl.style.left = `${randomX}%`;
+                trashEl.style.top = `${randomY}%`;
+
+                // 隨機旋轉角度 0~360
+                const randomRotation = Math.floor(Math.random() * 360);
+                trashEl.style.transform = `rotate(${randomRotation}deg)`;
+
+                // 儲存原始旋轉角度以利後續動畫設定
+                trashEl.dataset.rotation = randomRotation;
+
+                // 點擊事件
+                trashEl.addEventListener('click', (e) => {
+                    collectTrash(trashEl, type.score, e.clientX, e.clientY);
+                });
+
+                gameArea.appendChild(trashEl);
+            }
+
+            // 收集垃圾處理邏輯
+            function collectTrash(element, points, clickX, clickY) {
+                // 防止重複點擊
+                if (element.classList.contains('clicked')) return;
+                element.classList.add('clicked');
+
+                // 更新分數與數量
+                score += points;
+                remainingTrash--;
+                updateUI();
+
+                // 顯示飄浮加分文字
+                showFloatingScore(points, clickX, clickY);
+
+                // 動畫結束後從 DOM 移除
+                setTimeout(() => {
+                    element.remove();
+                }, 300);
+
+                // 檢查是否任務完成
+                if (remainingTrash === 0) {
+                    setTimeout(showSuccessModal, 500); // 稍微延遲讓最後一個動畫跑完
+                }
+            }
+
+            // 顯示飄浮分數動畫
+            function showFloatingScore(points, x, y) {
+                const floatEl = document.createElement('div');
+                floatEl.classList.add('score-float');
+                floatEl.innerText = `+${points}`;
+                
+                // 讓文字出現在點擊位置的上方一點點
+                floatEl.style.left = `${x - 15}px`;
+                floatEl.style.top = `${y - 30}px`;
+                
+                document.body.appendChild(floatEl);
+
+                // 動畫結束後移除元素
+                setTimeout(() => {
+                    floatEl.remove();
+                }, 1000);
+            }
+
+            // 更新 UI 顯示
+            function updateUI() {
+                scoreDisplay.innerText = `目前分數：${score}`;
+                countDisplay.innerText = `剩餘垃圾：${remainingTrash}`;
+            }
+
+            // 顯示任務成功畫面
+            function showSuccessModal() {
+                finalScoreDisplay.innerText = score;
+                modal.style.display = 'flex';
+            }
+
+            // 前往下一關 (重置遊戲)
+            function nextLevel() {
+                // 這裡可以加入更多改變，例如增加垃圾數量或限制時間，目前直接重新生成關卡
+                initGame();
+            }
+
+            // 網頁載入完成後啟動遊戲
+            window.onload = initGame;
+
+        </script>
+    </body>
+    </html>
